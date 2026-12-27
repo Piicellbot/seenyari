@@ -15,6 +15,7 @@
       try { p = localStorage.getItem("neux_theme_pref") || "system"; } catch (_) {}
       var dark = p === "dark" || (p === "system" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
       var root = document.documentElement, c = dark ? "#000000" : "#F6F5FA";
+      root.classList.add("nx-booting");
       root.style.backgroundColor = c;
       root.style.colorScheme = dark ? "dark" : "light";
       root.classList.toggle("nx-light", !dark);
@@ -27,6 +28,7 @@
       document.head.appendChild(st);
     })();
   </script>
+  <style>html.nx-booting body{opacity:0!important}</style>
   <title>نیوکس · چت هوشمند</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14366,7 +14368,7 @@ body[data-theme="dark"] #nxAsk div {
   document.body.setAttribute("data-theme", d ? "dark" : "light");
   var h = document.documentElement;
   h.classList.add("nx-booting");
-  addEventListener("load", function() {
+  document.addEventListener("DOMContentLoaded", function() {
     requestAnimationFrame(function() {
       requestAnimationFrame(function() {
         h.classList.remove("nx-booting")
@@ -25530,7 +25532,19 @@ html[dir="ltr"] #upgradeOverlay .back-pill-btn svg {
 </script>
 <script type="text/plain" id="nxRegSrc"><!DOCTYPE html>
 <html lang="fa" dir="rtl">
-<head><style>:root{color-scheme:normal!important}</style>‹§›script>
+<head><style>
+html.nx-embed,html.nx-embed body{background:transparent!important}
+html.nx-embed body>:not(#neuxRegistrationWelcome){opacity:0!important;pointer-events:none!important}
+html.nx-embed.nx-embed body.neux-registration-open.neux-registration-open::before{background:#F6F5FA!important;opacity:1!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.nx-embed.nx-dark body.neux-registration-open.neux-registration-open::before{background:#000!important}
+html.nx-embed.nx-dark #neuxRegistrationWelcome#neuxRegistrationWelcome#neuxRegistrationWelcome{box-shadow:none!important}
+@media (min-width:900px) and (prefers-reduced-motion:no-preference){
+ #neuxRegistrationWelcome .neux-reg-mascot svg{animation:nxFloat 6s ease-in-out infinite}
+ #neuxRegistrationWelcome .neux-reg-grid{animation:nxGridBreathe 9s ease-in-out infinite}
+}
+@keyframes nxFloat{0%,100%{translate:0 0;rotate:-1.2deg}50%{translate:0 -14px;rotate:1.2deg}}
+@keyframes nxGridBreathe{0%,100%{scale:1;opacity:.75}50%{scale:1.06;opacity:1}}
+</style><script>document.documentElement.classList.add("nx-embed")‹§›/script><style>:root{color-scheme:normal!important}</style>‹§›script>
 (function() {
   var p = "system";
   try {
