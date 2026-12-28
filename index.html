@@ -14780,7 +14780,7 @@ body[data-theme="dark"] #nxAsk div {
               <span class="sheet-row-label">افزودن به پروژه</span>
             </span>
             <span class="sheet-row-meta">
-              <span id="projectValue">هیچ‌کدام</span>
+              <span id="projectValue">به‌زودی</span>
               <svg viewBox="0 0 24 24" class="sheet-chevron" aria-hidden="true">
                 <path d="M14.5 6.5 L9 12 L14.5 17.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
@@ -17544,9 +17544,7 @@ filePicker.addEventListener("change", (e) => {
 });
 
 projectRowBtn.addEventListener("click", () => {
-  projectIndex = (projectIndex + 1) % projectOptions.length;
-  projectValue.textContent = projectOptions[projectIndex];
-  showToast(`پروژه: ${projectOptions[projectIndex]}`);
+  showToast(document.documentElement.dir === "ltr" ? "Coming soon" : "به‌زودی");
 });
 
 /* ============================================================
@@ -24124,6 +24122,7 @@ window.MASCOT_CFG = {
     "هلندی": "Dutch",
     "سوئدی": "Swedish",
     "هیچ‌کدام": "None",
+    "به‌زودی": "Coming soon",
     "طراحی اپ": "App design",
     "ایده‌های نیوکس": "NEUX ideas",
     "پروژه‌ی شخصی": "Personal project"
@@ -40764,6 +40763,20 @@ body[data-theme="dark"] .app-shell :is(.lg-surface,.voice-dock-btn,.voice-ask-pi
 <style id="nxSoftSettings">
 html body #settingsView#settingsView#settingsView#settingsView#settingsView#settingsView .glass-card.scroll-item.scroll-item{box-shadow:0 6px 28px rgba(50,40,90,.05),inset 0 0 0 1px rgba(120,110,160,.08)!important}
 html body[data-theme="dark"] #settingsView#settingsView#settingsView#settingsView#settingsView#settingsView .glass-card.scroll-item.scroll-item{box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)!important}
+</style>
+<style id="nxThreeFixes">
+/* 2) phone sheets: square bottom corners, reaching the screen edge like Settings */
+@media (max-width:899px){
+ html body #appShell#appShell.app-shell :is(#addSheet,#modelSheet,#voiceSetupSheet):is(#addSheet,#modelSheet,#voiceSetupSheet):is(#addSheet,#modelSheet,#voiceSetupSheet).bottom-sheet{left:0!important;right:0!important;bottom:0!important;width:100%!important;max-width:none!important;margin:0!important;border-radius:40px 40px 0 0!important}
+ html body #appShell#appShell.app-shell :is(#addSheet,#modelSheet,#voiceSetupSheet):is(#addSheet,#modelSheet,#voiceSetupSheet):is(#addSheet,#modelSheet,#voiceSetupSheet).bottom-sheet::before,html body #appShell#appShell.app-shell :is(#addSheet,#modelSheet,#voiceSetupSheet):is(#addSheet,#modelSheet,#voiceSetupSheet):is(#addSheet,#modelSheet,#voiceSetupSheet).bottom-sheet::after{border-bottom-left-radius:0!important;border-bottom-right-radius:0!important}
+}
+/* 3) language list melts away under the search box, with no edge line */
+html body #voiceStageLangs#voiceStageLangs .lang-scroll-area::before{display:none!important}
+html body #voiceStageLangs#voiceStageLangs .lang-search-wrap{background:none!important;border:0!important;box-shadow:none!important}
+html body #voiceStageLangs#voiceStageLangs .lang-scroll-pane{
+ -webkit-mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,.08) 10px,rgba(0,0,0,.35) 22px,rgba(0,0,0,.75) 36px,#000 52px,#000 calc(100% - 34px),transparent 100%)!important;
+ mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,.08) 10px,rgba(0,0,0,.35) 22px,rgba(0,0,0,.75) 36px,#000 52px,#000 calc(100% - 34px),transparent 100%)!important;
+ padding-top:24px!important}
 </style>
 </body>
 </html>
