@@ -887,9 +887,6 @@ body[data-theme="dark"] .top-right-pill.lg-surface::after {
   flex-direction: column;
   overflow: hidden;
   overscroll-behavior: none;
-  /* اسکرول‌انکرِ مرورگر با «چسبیدن دستی به پایین» درگیری می‌گیرد و پرش‌های
-     ریز می‌سازد؛ چون پایین‌چسبی را خودِ اپ مدیریت می‌کند، خاموش است. */
-  overflow-anchor: none;
   padding: calc(max(12px, env(safe-area-inset-top)) + 56px) 20px var(--composer-reserve, 80px);
   transition: padding-bottom 0.42s var(--morph-ease);
   scrollbar-width: none;
@@ -4023,12 +4020,6 @@ body[data-theme="dark"] .top-right-pill.lg-surface::after {
   direction: rtl;
   text-align: right;
   color: var(--ink);
-}
-
-/* حین استریم، تغییراتِ درون پیام باید مرزبندی layout شود تا هر تیک، کل ستون
-   چت را دوباره چیدمان نکند (کاهش پرش و مصرف CPU روی موبایل). */
-.msg-assistant.streaming {
-  contain: layout style;
 }
 
 .thinking {
@@ -18568,16 +18559,9 @@ function mdRenderCode(code, lang, closed) {
   const icon = key === "html" ? '<span class="code-lang-icon">' + htmlIcon + '</span>' : '';
   const layer = '<button class="code-layer" type="button" aria-label="شکستن خطوط کد" aria-pressed="false" title="شکستن خطوط"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M5.99986 10.1308C7.6132 8.97671 9.45448 8.57075 10.9998 8.57075V6.22616C10.9998 5.26817 10.9998 4.78917 11.2949 4.65662C11.5901 4.52407 11.9481 4.8423 12.6641 5.47875L16.6364 9.00968C18.205 10.404 18.9894 11.1012 18.9894 11.9993C18.9894 12.8975 18.205 13.5946 16.6364 14.989L12.6641 18.5199C11.9481 19.1563 11.5901 19.4746 11.2949 19.342C10.9998 19.2095 10.9998 18.7305 10.9998 17.7725V15.4279C7.39976 15.4279 3.49976 17.1422 1.99976 19.9993C1.99976 17.5676 2.37702 15.621 2.99986 14.0735" stroke="#1C274C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M15.5386 4.5L20.7548 9.34362C21.5489 10.081 22.0001 11.1158 22.0001 12.1994C22.0001 13.3418 21.4989 14.4266 20.629 15.1671L15.5386 19.5" stroke="#1C274C" stroke-width="1.5" stroke-linecap="round"></path></svg></button>';
   const run = false ? '<button class="code-run" type="button" aria-label="اجرای کد HTML" title="اجرا">' + runIcon + '</button>' : '';
-  /* حین استریم، هیچ بلاک کدی هایلایت نمی‌شود — حتی بلاکِ تازه‌بسته‌شده.
-     اگر بلاکِ بسته هایلایت می‌شد، در همان تیک، کل درختِ توکن‌ها جای متنِ خام
-     می‌نشست (بازسازی ~۱۰۰ نودی + راه‌اندازی دوباره‌ی انیمیشن‌ها = فلش/لرزش
-     وسط استریم). هایلایت رنگی فقط در پایان استریم، یک‌بار و یک‌جا اعمال می‌شود. */
-  const codeInner = (typeof nxStreamingCount === "number" && nxStreamingCount > 0)
-    ? mdEsc(code)
-    : mdHighlight(code, key);
   return '<div class="code-block' + (closed ? "" : " is-open") + '" data-code-lang="' + mdEsc(key) + '"><div class="code-head"><span class="code-lang-wrap">' + icon + '<span class="code-lang">' + mdEsc(label) + '</span></span>' +
     '<span class="code-tools">' + layer + '<button class="code-copy" type="button" aria-label="کپی کد" title="کپی">' + MD_ICON.copy + '</button>' + run + '</span></div><pre tabindex="0"><code>' +
-    codeInner + "</code></pre></div>";
+    mdHighlight(code, key) + "</code></pre></div>";
 }
 
 function mdRenderTable(head, aligns, rows) {
@@ -18949,49 +18933,6 @@ function pickReply(text, photos, voice) {
 var assistantReplies = new Set();
 let currentChatItem = null;
 
-/* ---------------------------------------------------------------------------
-   فلگ «استریم در جریان است» (nx-streaming روی <html>):
-   ۱) هایلایتِ بلاک‌های کدِ باز، حین استریم انجام نمی‌شود (بازسازی توکن‌ها در هر
-      تیک، منشأ اصلی لرزش و گیرکردن است) و در پایان استریم یک‌جا اعمال می‌شود.
-   ۲) دو پویش‌گر سنگین سراسری (مترجم i18n و تعیین جهت خطوط nx21) در طول استریم
-      ساکت می‌شوند و پس از پایان، فقط یک‌بار اجرا می‌شوند.
-   شمارنده است تا اگر چند پیام هم‌زمان در جریان باشند، فلگ زودتر برداشته نشود.
-   --------------------------------------------------------------------------- */
-var nxStreamingCount = 0;
-
-function acquireStream() {
-  nxStreamingCount++;
-  document.documentElement.classList.add("nx-streaming");
-}
-
-function releaseStream() {
-  nxStreamingCount = Math.max(0, nxStreamingCount - 1);
-  if (!nxStreamingCount) {
-    document.documentElement.classList.remove("nx-streaming");
-    try {
-      window.dispatchEvent(new CustomEvent("neux:streamend"));
-    } catch (_) {}
-  }
-}
-
-/* گرافیم‌سگمنتِ اشتراکی: ساخت Intl.Segmenter در «هر تیک» گران است و روی
-   دستگاه‌های ضعیف فریم می‌اندازد؛ یک‌بار ساخته و همیشه استفاده می‌شود. */
-var nxSegmenter = null;
-
-function nxGraphemes(text) {
-  if (nxSegmenter === null) {
-    try {
-      nxSegmenter = new Intl.Segmenter("fa", {
-        granularity: "grapheme"
-      });
-    } catch (_) {
-      nxSegmenter = false;
-    }
-  }
-  if (nxSegmenter === false) return String(text).split("");
-  return Array.from(nxSegmenter.segment(text), s => s.segment);
-}
-
 function cancelAllReplies() {
   assistantReplies.forEach((r) => r.cancel());
   assistantReplies.clear();
@@ -19008,6 +18949,12 @@ let stick = true,
   touching = false,
   lastTop = 0,
   followRaf = 0;
+
+function followNow() {
+  if (!stick || touching || !mainStage.classList.contains("has-chat")) return;
+  const max = mainStage.scrollHeight - mainStage.clientHeight;
+  if (max - mainStage.scrollTop > 1) mainStage.scrollTop = max;
+}
 
 function follow() {
   if (followRaf) return;
@@ -19043,124 +18990,59 @@ mainStage.addEventListener("touchstart", () => {
   passive: true
 }));
 if (window.ResizeObserver) {
-  const ro = new ResizeObserver(follow);
+  const ro = new ResizeObserver(followNow);
   ro.observe(mainStage);
   ro.observe(chatStream);
 }
 
+/* While a reply is still arriving, hide or close half-typed Markdown so blocks don't change shape. */
+function settleMarkdown(text) {
+  if ((text.match(/^\s{0,3}```/gm) || []).length % 2) return text;
+  const cut = text.lastIndexOf("\n") + 1;
+  let tail = text.slice(cut);
+  if (/^\s*(\||#{1,6}\s*$|[-*+]\s*$|\d+[.)]?\s*$|`{1,3}\w*$)/.test(tail)) tail = "";
+  else if ((tail.match(/\*\*/g) || []).length % 2) tail = tail.endsWith("**") ? tail.slice(0, -2) : tail + "**";
+  return text.slice(0, cut) + tail;
+}
+
+/* Updates only the nodes that changed. No wrapper spans, no per-chunk animations. */
 function renderInto(mdEl, text, streaming) {
   const tpl = document.createElement("template");
-  tpl.innerHTML = parseMarkdown(text);
-  const animate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const wrapText = value => {
-    const holder = document.createElement("span");
-    holder.className = "stream-text-segment";
-    holder.appendChild(document.createTextNode(value));
-    return holder;
-  };
+  tpl.innerHTML = parseMarkdown(streaming ? settleMarkdown(text) : text);
+  const keep = /^(class|dir|data-nxdir)$/;
 
-  function prepare(node, fresh) {
-    if (node.nodeType === 3) {
-      const holder = document.createElement("span");
-      holder.className = "stream-text-segment";
-      if (node.data) {
-        if (fresh && animate) {
-          const fade = document.createElement("span");
-          fade.className = "stream-new-ink";
-          fade.textContent = node.data;
-          holder.appendChild(fade);
-        } else holder.textContent = node.data;
+  function patchChildren(old, next) {
+    const a = Array.from(old.childNodes),
+      b = Array.from(next.childNodes);
+    b.forEach((node, i) => {
+      const cur = a[i];
+      if (!cur) old.appendChild(node);
+      else if (cur.nodeType !== node.nodeType || cur.nodeName !== node.nodeName) old.replaceChild(node, cur);
+      else if (cur.nodeType === 3) {
+        if (cur.data === node.data) return;
+        if (node.data.startsWith(cur.data)) cur.appendData(node.data.slice(cur.data.length));
+        else cur.data = node.data;
+      } else if (cur.nodeType === 1) {
+        if (cur.namespaceURI !== "http://www.w3.org/1999/xhtml") {
+          if (cur.outerHTML !== node.outerHTML) old.replaceChild(node, cur);
+          return;
+        }
+        Array.from(cur.attributes).forEach(at => {
+          if (!keep.test(at.name) && !node.hasAttribute(at.name)) cur.removeAttribute(at.name);
+        });
+        Array.from(node.attributes).forEach(at => {
+          if (cur.getAttribute(at.name) !== at.value && at.name !== "class") cur.setAttribute(at.name, at.value);
+        });
+        const wrapped = cur.classList.contains("code-wrapped");
+        const cls = node.getAttribute("class");
+        const want = [cls, wrapped ? "code-wrapped" : ""].filter(Boolean).join(" ");
+        if ((cur.getAttribute("class") || "") !== want) cur.setAttribute("class", want);
+        patchChildren(cur, node);
       }
-      return holder;
-    }
-    if (node.nodeType === 1) {
-      if (node.namespaceURI !== "http://www.w3.org/1999/xhtml" || /^(SCRIPT|STYLE)$/.test(node.tagName)) return node;
-      Array.from(node.childNodes).forEach(child => {
-        if (child.nodeType === 3) node.replaceChild(prepare(child, fresh), child);
-        else prepare(child, fresh);
-      });
-      if (fresh && animate) node.classList.add("stream-new-section");
-    }
-    return node;
+    });
+    a.slice(b.length).forEach(n => n.remove());
   }
-
-  function sync(old, incoming) {
-    if (!old) return prepare(incoming, true);
-    if (incoming.nodeType === 3) {
-      if (!old.classList?.contains("stream-text-segment")) return prepare(incoming, true);
-      const before = old.textContent,
-        after = incoming.data;
-      if (before === after) return old;
-      if (after.startsWith(before)) {
-        const suffix = after.slice(before.length);
-        const fade = document.createElement("span");
-        fade.className = "stream-new-ink";
-        fade.textContent = suffix;
-        old.appendChild(fade);
-      } else {
-        // Markdown can reinterpret an unfinished delimiter.
-        old.textContent = after;
-      }
-      return old;
-    }
-    /* ---------------------------------------------------------------------------
-       مسیر سریعِ بلاک کد حین استریم:
-       هنگام استریم، هایلایتِ کدِ باز انجام نمی‌شود (nxStreamingCount>0 → خروجی
-       mdRenderCode متن خام است). پس به‌جای diff درختِ توکن‌ها (که در هر تیک کل
-       بلاک را بازمی‌سازد و انیمیشن‌ها را از نو اجرا می‌کند = لرزش و فلیکر)، فقط
-       متنِ کد به‌صورت یکپارچه به‌روز می‌شود. هایلایت رنگی در پایان استریم
-       (streaming=false) یک‌بار و بدون انیمیشن اعمال می‌شود.
-       --------------------------------------------------------------------------- */
-    if (streaming && incoming.nodeType === 1 && old.nodeType === 1 &&
-      old.tagName === "CODE" && incoming.tagName === "CODE") {
-      const before = old.textContent,
-        after = incoming.textContent;
-      if (before === after) return old;
-      if (after.startsWith(before)) {
-        old.textContent = after;
-        return old;
-      }
-      return prepare(incoming, false);
-    }
-    if (old.nodeType !== incoming.nodeType || old.tagName !== incoming.tagName ||
-      (old.classList?.contains("stream-text-segment"))) return prepare(incoming, true);
-    if (old.nodeType === 1 && (old.namespaceURI !== "http://www.w3.org/1999/xhtml" || /^(SCRIPT|STYLE)$/.test(old.tagName))) {
-      if (old.outerHTML !== incoming.outerHTML) return incoming;
-      return old;
-    }
-    // Keep structural attributes current without resetting existing animation nodes.
-    Array.from(old.attributes).forEach(a => {
-      if (a.name !== "class" && !incoming.hasAttribute(a.name)) old.removeAttribute(a.name);
-    });
-    Array.from(incoming.attributes).forEach(a => {
-      if (a.name !== "class") old.setAttribute(a.name, a.value);
-    });
-    const transient = old.classList.contains("stream-new-section");
-    const wrapped = old.classList.contains("code-wrapped");
-    if (incoming.hasAttribute("class")) old.setAttribute("class", incoming.getAttribute("class"));
-    else old.removeAttribute("class");
-    if (transient) old.classList.add("stream-new-section");
-    if (wrapped && old.classList.contains("code-block")) old.classList.add("code-wrapped");
-    const oldKids = Array.from(old.childNodes);
-    const newKids = Array.from(incoming.childNodes);
-    newKids.forEach((child, i) => {
-      const prior = oldKids[i];
-      const updated = sync(prior, child);
-      if (!prior) old.appendChild(updated);
-      else if (prior !== updated) old.replaceChild(updated, prior);
-    });
-    oldKids.slice(newKids.length).forEach(n => n.remove());
-    return old;
-  }
-  const existing = Array.from(mdEl.childNodes);
-  const incoming = Array.from(tpl.content.childNodes);
-  incoming.forEach((node, i) => {
-    const prior = existing[i];
-    const updated = sync(prior, node);
-    if (!prior) mdEl.appendChild(updated);
-    else if (prior !== updated) mdEl.replaceChild(updated, prior);
-  });
-  existing.slice(incoming.length).forEach(n => n.remove());
+  patchChildren(mdEl, tpl.content);
 }
 
 async function copyText(t) {
@@ -19406,9 +19288,7 @@ function createAssistantMessage(reply) {
     pos: 0,
     timer: null,
     done: false,
-    cancelled: false,
-    counted: false,
-    slow: 1
+    cancelled: false
   };
 
   const ctrl = {
@@ -19419,10 +19299,6 @@ function createAssistantMessage(reply) {
     cancel() {
       state.cancelled = true;
       clearTimeout(state.timer);
-      if (state.counted) {
-        state.counted = false;
-        releaseStream();
-      }
       if (ctrl.stopImage) ctrl.stopImage();
     },
     stop() {
@@ -19443,62 +19319,33 @@ function createAssistantMessage(reply) {
 
   function tick() {
     if (state.cancelled || state.done) return;
-    // Markdown fences switch to a faster code-writing cadence.
-    const prefix = md.slice(0, state.pos);
-    const inCode = (prefix.match(/^\s{0,3}```/gm) || []).length % 2 === 1;
-    const remaining = md.slice(state.pos);
-    let step = 0,
-      count = 0;
-    const limit = inCode ? 14 : 7;
-    for (const part of nxGraphemes(remaining)) {
-      step += part.length;
-      count++;
-      if (count >= limit || (!inCode && count >= 5 && /[\s،.؟!؛:]/u.test(part)) ||
-        (inCode && part === "\n" && count >= 8)) break;
-    }
-    const pinned = new WeakSet();
-    const pres = inCode ? mdEl.querySelectorAll(".code-block pre") : null;
-    if (pres) pres.forEach(pre => {
-      if (pre.scrollHeight - pre.clientHeight - pre.scrollTop < 28) pinned.add(pre);
+    const now = performance.now();
+    const inCode = (md.slice(0, state.pos).match(/^\s{0,3}```/gm) || []).length % 2 === 1;
+    // Speed follows real time, so a slow device draws less often instead of falling behind.
+    const elapsed = Math.min(250, now - (state.last || now - 50));
+    state.last = now;
+    let pos = Math.min(md.length, state.pos + Math.max(1, Math.round(elapsed * (inCode ? 0.42 : 0.13))));
+    while (pos < md.length && /[\uDC00-\uDFFF\u200c\u064B-\u065F]/.test(md[pos])) pos++;
+    const pinned = [];
+    mdEl.querySelectorAll(".code-block pre").forEach(pre => {
+      if (pre.scrollHeight - pre.clientHeight - pre.scrollTop < 28) pinned.push(pre);
     });
-    state.pos = Math.min(md.length, state.pos + step);
-    const t0 = performance.now();
-    renderInto(mdEl, md.slice(0, state.pos), true);
-    /* چسبیدن به پایین باید در همان کاری که DOM را عوض کرده انجام شود؛
-       اگر به فریم بعد (rAF) موکول شود، محتوا یک فریم پایین‌مانده دیده می‌شود
-       و بعد می‌پرد — همان لرزشِ مستمر حین تولید پیام. */
-    if (stick && !touching && mainStage.classList.contains("has-chat")) {
-      mainStage.scrollTop = mainStage.scrollHeight;
-    }
-    if (pres) pres.forEach(pre => {
-      if (pinned.has(pre)) pre.scrollTop = pre.scrollHeight;
-    });
-    /* ریتم تطبیقی: اگر رندرِ تیک سنگین شد (موبایل/دستگاه ضعیف)، فاصله‌ی تیکِ
-       بعدی بیشتر می‌شود تا رشته‌ی تیک‌ها به task‌های طولانی و فریمِ افتاده
-       تبدیل نشود؛ وقتی رندر سبک شد، ریتم دوباره تند می‌شود. */
-    const cost = performance.now() - t0;
-    state.slow = Math.min(3, Math.max(0.9, state.slow * (cost > 7 ? 1.35 : 0.86)));
+    state.pos = pos;
+    renderInto(mdEl, md.slice(0, pos), true);
+    pinned.forEach(pre => pre.scrollTop = pre.scrollHeight);
+    followNow();
     if (state.pos >= md.length) {
       finish();
       return;
     }
-    const ch = md[state.pos - 1];
-    state.timer = setTimeout(tick, Math.round((inCode ? 30 : (/[\n.؟!،:]/.test(ch) ? 70 : 42)) * state.slow));
+    const cost = performance.now() - now;
+    state.timer = setTimeout(tick, Math.min(200, Math.max(50, cost * 4)));
   }
 
   function begin() {
-    /* اگر جلسه‌ی استریم قبلی این پیام (مثلاً با regen) بازنشانی می‌شود،
-       شمارنده‌ی فلگ باید قبل از گرفتنِ دوباره آزاد شود. */
-    if (state.counted) {
-      state.counted = false;
-      releaseStream();
-    }
     state.pos = 0;
+    state.last = 0;
     state.done = false;
-    state.cancelled = false;
-    state.slow = 1;
-    state.counted = true;
-    acquireStream();
     el.classList.add("streaming");
     el.classList.remove("done");
     actionsEl.hidden = true;
@@ -19520,13 +19367,6 @@ function createAssistantMessage(reply) {
     if (state.cancelled || state.done) return;
     state.done = true;
     clearTimeout(state.timer);
-    /* فلگ استریم باید «قبل از» رندرِ نهایی برداشته شود تا:
-       ۱) هایلایت رنگیِ بلاک‌های کد در همین رندر اعمال شود؛
-       ۲) پویش‌گرهای سراسری (i18n/nx21) فقط یک‌بار، روی متنِ کامل اجرا شوند. */
-    if (state.counted) {
-      state.counted = false;
-      releaseStream();
-    }
     thinkEl.hidden = true;
     if (state.pos === 0 && !interrupted) state.pos = md.length;
     renderInto(mdEl, md.slice(0, state.pos), false);
@@ -24858,10 +24698,7 @@ body[data-theme="dark"] .app-shell.ghost-active .gen-title {
       box = wrap || bar2;
     if (!host || !box) return;
     const top = Math.min(...[box, bar2].filter(Boolean).map(e => e.getBoundingClientRect().top));
-    /* نوشتنِ تکراریِ استایل، هر اسکرول را به چیدمانِ دوباره تبدیل می‌کند؛
-       فقط وقتی مقدار واقعا عوض شده بنویس (مهم حین استریم و اسکرول‌های پین‌شده). */
-    const v = Math.round(host.getBoundingClientRect().bottom - top + 10) + "px";
-    if (btn.style.bottom !== v) btn.style.bottom = v;
+    btn.style.bottom = Math.round(host.getBoundingClientRect().bottom - top + 10) + "px";
   }
   new MutationObserver(place).observe(stage, {
     attributes: true,
@@ -25580,18 +25417,7 @@ html[dir="ltr"] #upgradeOverlay .back-pill-btn svg {
   }
 
   function run() {
-    /* حین استریمِ پیامِ هوش مصنوعی، پویش‌های سنگینِ سراسری (TreeWalker کامل و
-       اسکن ویژگی‌ها) اجرا نشود — هر تیکِ استریم این observer را بیدار می‌کرد و
-       منشأ اصلیِ گیرکردنِ صفحه روی موبایل بود. فقط برچسب‌های زنده‌ی داخل پیام
-       («در حال فکر کردن» / «در حال ساخت تصویر») که ارزان‌اند، ترجمه می‌مانند تا
-       در نسخهٔ انگلیسی هم موقع تایپ، «Thinking...» دیده شود. پس از پایان استریم
-       همه‌چیز یک‌بار روی متنِ کامل اجرا می‌شود. */
-    const streamingNow = document.documentElement.classList.contains("nx-streaming");
     const en = document.documentElement.dir === "ltr";
-    if (streamingNow) {
-      document.querySelectorAll(".think-label,.gen-title").forEach(el => swap(el, "t", el.textContent, en, v => el.textContent = v));
-      return;
-    }
     voiceNames();
     const w = document.createTreeWalker(document.getElementById("nxsRoot")||document.body, NodeFilter.SHOW_TEXT);
     let n;
@@ -25612,7 +25438,8 @@ html[dir="ltr"] #upgradeOverlay .back-pill-btn svg {
     });
   }
   let q = 0;
-  const queue = () => {
+  const queue = (records) => {
+    if (records && records.every(r => (r.target.nodeType === 1 ? r.target : r.target.parentElement)?.closest(".msg-assistant.streaming .md"))) return;
     if (!q) q = requestAnimationFrame(() => {
       q = 0;
       run();
@@ -25629,8 +25456,6 @@ html[dir="ltr"] #upgradeOverlay .back-pill-btn svg {
     attributes: true,
     attributeFilter: ["dir", "lang"]
   });
-  /* پس از پایان استریم، ترجمه/جهت‌دهی یک‌بار روی متنِ کامل اعمال شود */
-  window.addEventListener("neux:streamend", () => queue());
   run();
 })();
 </script>
@@ -36677,62 +36502,19 @@ function neuxCurvedGrid(ctx, W, H, t, o) {
 })();
 ‹§›/script>
 
-‹§›style id="neux-hide-top-menu-at-registration">
-/* صفحهٔ ثبت‌نام: منوی بالای جداگانهٔ «NEUX AI» هرگز نباید نمایش داده شود.
-   کل نوار منو (#neuxTopMenu) در همهٔ حالت‌ها — مهمان یا واردشده، با کیبورد باز یا
-   بسته، در فوکوس چت، در هر اندازهٔ صفحه — از رندر کامل حذف می‌شود.
-   خود عنصر در DOM باقی می‌ماند چون اسکریپت‌های ثبت‌نام به دکمه‌های آن گوش می‌دهند،
-   اما دیگر هیچ‌وقت دیده نمی‌شود و با آن نمی‌شود تعامل کرد. */
-html #neuxTopMenu#neuxTopMenu {
-  display: none !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  position: fixed !important;
-  height: 0 !important;
-  width: 0 !important;
-  min-height: 0 !important;
-  min-width: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: 0 !important;
-  overflow: hidden !important;
-  transform: none !important;
-  filter: none !important;
-  transition: none !important;
-  animation: none !important;
-}
-/* همهٔ فرزندان منو هم حذف می‌شوند تا اگر قانونی در جایی دیگر بخواهد یک باکس منو را
-   با display:flex نشان دهد، خنثی شود. */
-html #neuxTopMenu#neuxTopMenu * {
-  display: none !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-/* شبه‌عنصرهای تزئینی منو (هالهٔ شیشه‌ای و ...) هم کامل برداشته می‌شوند. */
-html #neuxTopMenu#neuxTopMenu::before,
-html #neuxTopMenu#neuxTopMenu::after,
-html #neuxTopMenu#neuxTopMenu *::before,
-html #neuxTopMenu#neuxTopMenu *::after {
-  display: none !important;
-  content: none !important;
-  background: none !important;
-  box-shadow: none !important;
-}
-/* حالت‌های خاصی که در بقیهٔ استایل‌ها با display:flex منو را دوباره نشان می‌دهند
-   (کیبورد باز، فوکوس ورودی چت، جریان ثبت‌نام) صراحتاً خنثی می‌شوند. */
-html.keyboard-open #neuxTopMenu#neuxTopMenu,
-html.neux-chat-focused #neuxTopMenu#neuxTopMenu,
-body.neux-chat-focused #neuxTopMenu#neuxTopMenu,
-body:has(#chatInput:focus) #neuxTopMenu#neuxTopMenu,
-body.neux-registration-open #neuxTopMenu#neuxTopMenu,
-html.keyboard-open #neuxTopMenu#neuxTopMenu *,
-body:has(#chatInput:focus) #neuxTopMenu#neuxTopMenu * {
-  display: none !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
+‹§›style id="neux-single-top-menu-before-after-login">
+/* Use the redesigned left-to-right NEUX menu in both states. Login only unlocks chat. */
+#neuxTopMenu .top-menu-guest{display:none!important;visibility:hidden!important;}
+#neuxTopMenu .top-menu-auth{display:flex!important;visibility:visible!important;opacity:1!important;width:100%;}
+#neuxTopMenu .top-menu-auth .menu-button{color:#111!important;}
+#neuxTopMenu .top-menu-auth .menu-button svg,
+#neuxTopMenu .top-menu-auth .auth-new-chat svg{color:#111!important;stroke:#111!important;}
+@media(max-width:767px){
+  #neuxTopMenu .top-menu-auth{direction:ltr!important;flex-direction:row!important;}
+  #neuxTopMenu .auth-actions-box{order:1;margin-left:0;margin-right:0;}
+  #neuxTopMenu .auth-spacer{order:2;}
+  #neuxTopMenu .auth-brand-box{order:3;}
+  #neuxTopMenu .auth-chats-box{order:4;}
 }
 ‹§›/style>
 
@@ -41070,19 +40852,15 @@ html[dir="ltr"] :is(#nxsRoot,#upgradeOverlay){direction:ltr;text-align:left}
 (function(){
  var q=".md p,.md li,.md ul,.md ol,.md h1,.md h2,.md h3,.md h4,.md blockquote,.md table,.msg-user";
  function run(){document.querySelectorAll("#appShell :is("+q+")").forEach(function(e){
-  var t=e.textContent;e.querySelectorAll("pre,code").forEach(function(c){t=t.replace(c.textContent,"");});
+  var live=e.closest(".streaming");if(live&&e.getAttribute("data-nxdir"))return;
+  var t=e.textContent;if(live&&t.length<12)return;e.querySelectorAll("pre,code").forEach(function(c){t=t.replace(c.textContent,"");});
   var fa=(t.match(/[\u0600-\u06FF]/g)||[]).length,en=(t.match(/[A-Za-z]/g)||[]).length;if(!fa&&!en)return;
   var d=fa*2>=en?"rtl":"ltr";if(e.getAttribute("data-nxdir")!==d){e.setAttribute("data-nxdir",d);e.dir=d;}});}
- /* حین استریمِ پیامِ هوش مصنوعی این پویشِ سراسری اجرا نشود: هر تیکِ استریم
-    این اسکریپت را بیدار می‌کرد و متنِ نیمه‌کاره ممکن بود وسطِ استریم جهتش
-    عوض شود (پرش/خرابی ظاهری). پس از پایان استریم یک‌بار روی متنِ کامل اجرا می‌شود. */
- function runSafe(){if(document.documentElement.classList.contains("nx-streaming"))return;run();}
- var w=0;new MutationObserver(function(){if(!w)w=setTimeout(function(){w=0;runSafe();},150);}).observe(document.getElementById("appShell"),{subtree:true,childList:true,characterData:true});
- window.addEventListener("neux:streamend",function(){setTimeout(runSafe,80);});runSafe();
+ var w=0;new MutationObserver(function(){if(!w)w=setTimeout(function(){w=0;run();},60);}).observe(document.getElementById("appShell"),{subtree:true,childList:true,characterData:true});run();
 })();
 </script>
+<style id="nxStreamFix">
+.main-stage.has-chat{overflow-anchor:none;scroll-behavior:auto!important}
+</style>
 </body>
 </html>
-
-
-
